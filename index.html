@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Conway's Garden — Mobile</title>
+  <style>
+    /* Mobile‑only: minimal, touch‑first styling */
+    :root{
+      --panel:#0e1118; --panel2:#0a0d14; --ink:#e6ecff; --dim:#9fb1d8; --border:#1b2232; --accent:#79e9ff;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; background:#000; color:var(--ink); font:15px/1.35 -apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial; overflow:hidden;}
+    /* Stage */
+    #stage-wrap{position:fixed; inset:0;}
+    canvas#stage{position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; touch-action:none}
+    #hud{position:absolute; left:8px; bottom:72px; font-size:12px; color:#cfe3ff; background:#0008; border:1px solid #234; border-radius:10px; padding:6px 8px}
+
+    /* Floating Controls Button */
+    #controlBtn{
+      position:fixed; left:50%; transform:translateX(-50%);
+      bottom:14px; z-index:20; appearance:none; border:1px solid var(--border);
+      background:linear-gradient(180deg,#172036,#101828); color:var(--ink);
+      border-radius:999px; padding:12px 18px; font-size:16px; box-shadow:0 10px 28px #0008;
+    }
+
+    /* Bottom Sheet */
+    dialog#sheet{border:none; padding:0; margin:0; width:100%; max-width:none;}
+    dialog#sheet::backdrop{background:#000b}
+    .sheet{position:fixed; left:0; right:0; bottom:0; height:78vh; background:linear-gradient(180deg,var(--panel),var(--panel2));
+      border-top:1px solid var(--border); border-top-left-radius:16px; border-top-right-radius:16px; box-shadow:0 -16px 40px #0008; overflow:auto;}
+    .sheet header{position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; background:linear-gradient(180deg,#121725,#0c111d); border-bottom:1px solid #1f2940; border-top-left-radius:16px; border-top-right-radius:16px}
+    .title{font-weight:700; letter-spacing:.2px}
+    .close{appearance:none; border:1px solid #24324f; background:#0b1220; color:var(--ink); border-radius:999px; padding:8px 12px}
+    fieldset{border:1px solid var(--border); margin:10px 12px; padding:10px; border-radius:12px}
+    legend{color:var(--accent); font-size:12px; padding:0 6px}
+    label{display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; margin:10px 0}
+    input[type=range]{width:160px}
+    input[type=number]{width:84px; background:#0a0f1a; border:1px solid var(--border); color:var(--ink); border-radius:8px; padding:6px}
+    select{width:100%; background:#0a0f1a; border:1px solid var(--border); color:var(--ink); border-radius:8px; padding:6px}
+    button{cursor:pointer}
+    .row{display:flex; gap:8px; flex-wrap:wrap}
+    .chip{display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border-radius:999px; background:#0c1222; border:1px solid #223255; font-size:13px}
+    .note{color:var(--dim); font-size:12px; margin:8px 12px}
+  </style>
+</head>
+<body>
+  <main id="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div id="hud">…</div>
+  </main>
+
+  <button id="controlBtn">⚙️ Controls</button>
+
+  <dialog id="sheet">
+    <div class="sheet">
+      <header>
+        <div class="title">Conway's Garden — Controls</div>
+        <button class="close" id="closeSheet">Close</button>
+      </header>
+
+      <!-- All features preserved, mobile layout -->
+      <fieldset>
+        <legend>Simulation</legend>
+        <label>Play / Pause <button id="btnToggle">▶️ Play</button></label>
+        <div class="row">
+          <button id="btnStep">⏭️ Step</button>
+          <button id="btnRandom">🎲 Randomize Critters</button>
+          <button id="btnFoodSeed">🌈 Re‑seed Food</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="btnClear">🧹 Clear Critters</button>
+          <button id="btnClearFood">🧽 Clear Food</button>
+          <button id="btnReset">↩︎ Reset Defaults</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Timing & Scale</legend>
+        <label>Speed (steps/sec)
+          <input id="speed" type="range" min="1" max="60" value="24" />
+        </label>
+        <label>Pixel scale (smaller = denser)
+          <input id="cellSize" type="range" min="2" max="12" value="6" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Classic Life Rules</legend>
+        <label>Survive: min neighbors
+          <input id="surviveMin" type="range" min="1" max="5" value="2" />
+        </label>
+        <label>Survive: max neighbors
+          <input id="surviveMax" type="range" min="2" max="8" value="4" />
+        </label>
+        <label>Birth: neighbors ==
+          <input id="birthEq" type="range" min="2" max="6" value="3" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Food Field</legend>
+        <label>Food needed to survive
+          <input id="foodNeed" type="range" min="0" max="100" value="4" />
+        </label>
+        <label>Food needed to birth
+          <input id="foodBirth" type="range" min="0" max="100" value="10" />
+        </label>
+        <label>Food consumed per alive
+          <input id="foodEat" type="range" min="0" max="100" value="10" />
+        </label>
+        <label>Diffusion (spread)
+          <input id="diffuse" type="range" min="0" max="100" value="20" />
+        </label>
+        <label>Decay (fade)
+          <input id="decay" type="range" min="0" max="50" value="0" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Auto Food Growth</legend>
+        <label>Enable growth
+          <input id="growthOn" type="checkbox" checked />
+        </label>
+        <label>Growth per second
+          <input id="growthRate" type="range" min="0" max="100" value="22" />
+        </label>
+        <label>Pulse frequency (Hz)
+          <input id="pulseHz" type="range" min="0" max="2" step="0.01" value="0.45" />
+        </label>
+        <label>Pulse strength
+          <input id="pulseAmt" type="range" min="0" max="100" value="28" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Brush & Palette</legend>
+        <label>Brush size (px)
+          <input id="brush" type="range" min="1" max="32" value="12" />
+        </label>
+        <div class="row" style="margin:6px 0 4px">
+          <span class="chip"><input type="radio" name="mode" id="modeLife" checked> Life</span>
+          <span class="chip"><input type="radio" name="mode" id="modeEraseLife"> Erase Life</span>
+          <span class="chip"><input type="radio" name="mode" id="modeFood"> Paint Food</span>
+          <span class="chip"><input type="radio" name="mode" id="modeEraseFood"> Erase Food</span>
+        </div>
+        <label>Color palette
+          <select id="palette">
+            <option value="rainbow">Rainbow Age (vivid)</option>
+            <option value="biolume">Bioluminescent</option>
+            <option value="ember">Embers & Ash</option>
+          </select>
+        </label>
+        <div class="note">Tips: Space = pause. R = randomize. C = clear. Drag to draw. Increase pixel scale if performance lags.</div>
+      </fieldset>
+
+      <div class="note">Mobile‑only fork. Single file. Healthy motion defaults at launch.</div>
+    </div>
+  </dialog>
+
+  <script>
+    // --- Utilities ---
+    const clamp=(v,lo,hi)=>v<lo?lo:(v>hi?hi:v);
+    function hsvToRgb(h,s,v){h=(h%360+360)%360; s=clamp(s,0,1); v=clamp(v,0,1); const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c; let r=0,g=0,b=0; const i=Math.floor(h/60); if(i===0){r=c;g=x;b=0}else if(i===1){r=x;g=c;b=0}else if(i===2){r=0;g=c;b=x}else if(i===3){r=0;g=x;b=c}else if(i===4){r=x;g=0;b=c}else{r=c;g=0;b=x} return [(r+m)*255,(g+m)*255,(b+m)*255]}
+    const rand=Math.random; const fract=(n)=>n-Math.floor(n);
+    function noise2D(x,y){return fract(Math.sin(x*127.1+y*311.7)*43758.5453)}
+
+    // --- DOM ---
+    const canvas=document.getElementById('stage'); const ctx=canvas.getContext('2d',{alpha:false});
+    const hud=document.getElementById('hud');
+    const controlBtn=document.getElementById('controlBtn');
+    const sheet=document.getElementById('sheet'); const closeSheet=document.getElementById('closeSheet');
+
+    // Controls
+    const ctl={
+      speed:stage.querySelector?document.getElementById('speed'):null,
+      cellSize:document.getElementById('cellSize'),
+      surviveMin:document.getElementById('surviveMin'),
+      surviveMax:document.getElementById('surviveMax'),
+      birthEq:document.getElementById('birthEq'),
+      foodNeed:document.getElementById('foodNeed'),
+      foodBirth:document.getElementById('foodBirth'),
+      foodEat:document.getElementById('foodEat'),
+      diffuse:document.getElementById('diffuse'),
+      decay:document.getElementById('decay'),
+      growthOn:document.getElementById('growthOn'),
+      growthRate:document.getElementById('growthRate'),
+      pulseHz:document.getElementById('pulseHz'),
+      pulseAmt:document.getElementById('pulseAmt'),
+      brush:document.getElementById('brush'),
+      palette:document.getElementById('palette'),
+      modeLife:document.getElementById('modeLife'),
+      modeEraseLife:document.getElementById('modeEraseLife'),
+      modeFood:document.getElementById('modeFood'),
+      modeEraseFood:document.getElementById('modeEraseFood'),
+      btnToggle:document.getElementById('btnToggle'),
+      btnStep:document.getElementById('btnStep'),
+      btnRandom:document.getElementById('btnRandom'),
+      btnFoodSeed:document.getElementById('btnFoodSeed'),
+      btnClear:document.getElementById('btnClear'),
+      btnClearFood:document.getElementById('btnClearFood'),
+      btnReset:document.getElementById('btnReset'),
+    };
+
+    // --- Simulation State ---
+    let gridW=0, gridH=0, pixels=null; let lifeA,lifeB,ageA,ageB,foodA,foodB; let running=false, simTime=0, lastT=performance.now();
+    let frames=0,fps=0,lastFpsT=performance.now(); let pulseTimer=0;
+
+    // Parameters (healthy default + higher surviveMax)
+    const P={
+      surviveMin:2, surviveMax:4, birthEq:3,
+      foodNeed:0.04, foodBirth:0.10, foodEat:0.10,
+      diffuse:0.20, decay:0.0005,
+      cellSize:6, speed:24,
+      palette:'rainbow',
+      growthOn:true, growthPerSec:0.055, pulseHz:0.45, pulseAmt:0.28
+    };
+
+    function applyControlsToParams(){
+      P.speed=+ctl.speed.value; const newCell=+ctl.cellSize.value; if(newCell!==P.cellSize){P.cellSize=newCell; resize();}
+      P.surviveMin=+ctl.surviveMin.value; P.surviveMax=+ctl.surviveMax.value; P.birthEq=+ctl.birthEq.value;
+      P.foodNeed=+ctl.foodNeed.value/100; P.foodBirth=+ctl.foodBirth.value/100; P.foodEat=+ctl.foodEat.value/100;
+      P.diffuse=+ctl.diffuse.value/100; P.decay=+ctl.decay.value/1000; P.palette=ctl.palette.value;
+      P.growthOn=!!ctl.growthOn.checked; P.growthPerSec=(+ctl.growthRate.value/100)*0.30; P.pulseHz=+ctl.pulseHz.value; P.pulseAmt=(+ctl.pulseAmt.value/100)*0.55;
+    }
+
+    // --- Resize ---
+    function resize(){
+      const W=window.innerWidth, H=window.innerHeight; gridW=Math.floor(W/P.cellSize); gridH=Math.floor(H/P.cellSize);
+      canvas.width=gridW; canvas.height=gridH; ctx.imageSmoothingEnabled=false; pixels=ctx.createImageData(gridW,gridH);
+      const N=gridW*gridH; const oL=lifeA,oA=ageA,oF=foodA; lifeA=new Uint8Array(N); lifeB=new Uint8Array(N); ageA=new Uint16Array(N); ageB=new Uint16Array(N); foodA=new Float32Array(N); foodB=new Float32Array(N);
+      if(oL&&oA&&oF){ const oldW=canvas._oldW||0, oldH=canvas._oldH||0; const copyW=Math.min(oldW,gridW), copyH=Math.min(oldH,gridH); for(let y=0;y<copyH;y++){ for(let x=0;x<copyW;x++){ const ni=y*gridW+x, oi=y*oldW+x; lifeA[ni]=oL[oi]; ageA[ni]=oA[oi]; foodA[ni]=oF[oi]; } } }
+      else { randomizeLife(0.26); seedFoodField(); }
+      canvas._oldW=gridW; canvas._oldH=gridH; render();
+    }
+
+    function index(x,y){return y*gridW+x}
+
+    // --- Seeding ---
+    function randomizeLife(p=0.26){ for(let i=0;i<lifeA.length;i++){ const alive=(rand()<p)?1:0; lifeA[i]=alive; ageA[i]=alive?(1+((rand()*20)|0)):0; } }
+    function seedFoodField(){ for(let y=0;y<gridH;y++){ for(let x=0;x<gridW;x++){ const n=0.55*noise2D(x*0.11,y*0.07)+0.27*noise2D(x*0.041,y*0.052)+0.18*noise2D(x*0.013,y*0.017); foodA[index(x,y)]=0.48+0.52*n; } } }
+    function clearLife(){ lifeA.fill(0); ageA.fill(0); }
+    function clearFood(){ foodA.fill(0); }
+
+    // --- Auto food ---
+    function growFood(dt){ if(!P.growthOn) return; const add=P.growthPerSec*dt; if(add<=0) return; for(let i=0;i<foodA.length;i++){ foodA[i]=clamp(foodA[i]+add,0,1);} }
+    function pulseFood(){ if(P.pulseHz<=0||P.pulseAmt<=0) return; const N=gridW*gridH; const hits=Math.max(10, (N*0.003)|0); for(let k=0;k<hits;k++){ const i=(rand()*N)|0; foodA[i]=clamp(foodA[i]+(P.pulseAmt*(0.6+0.8*rand())),0,1);} }
+
+    // --- Step ---
+    function stepLife(){
+      const W=gridW,H=gridH,fa=foodA,fb=foodB,d=P.diffuse,k=1-P.decay;
+      for(let y=0;y<H;y++){ const ym=(y-1+H)%H, yp=(y+1)%H; for(let x=0;x<W;x++){ const xm=(x-1+W)%W, xp=(x+1)%W; const i=y*W+x; const n00=fa[i]; const avg=(fa[ym*W+x]+fa[yp*W+x]+fa[y*W+xm]+fa[y*W+xp])*0.25; fb[i]=clamp((n00*(1-d)+avg*d)*k,0,1);} }
+      [foodA,foodB]=[foodB,foodA];
+      const la=lifeA,lb=lifeB,aa=ageA,ab=ageB,f=foodA; const smin=P.surviveMin|0,smax=P.surviveMax|0,beq=P.birthEq|0; const needS=P.foodNeed,needB=P.foodBirth,eat=P.foodEat;
+      for(let y=0;y<H;y++){ const ym=(y-1+H)%H, yp=(y+1)%H; for(let x=0;x<W;x++){ const xm=(x-1+W)%W, xp=(x+1)%W; const i=y*W+x; const n=la[ym*W+xm]+la[ym*W+x]+la[ym*W+xp]+la[y*W+xm]+la[y*W+xp]+la[yp*W+xm]+la[yp*W+x]+la[yp*W+xp]; const alive=la[i]; let foodHere=f[i]; if(alive){ if(n>=smin&&n<=smax&&foodHere>needS){ lb[i]=1; ab[i]=aa[i]+1; f[i]=clamp(foodHere-eat*0.4,0,1);} else { lb[i]=0; ab[i]=0; } } else { if(n===beq&&foodHere>needB){ lb[i]=1; ab[i]=1; f[i]=clamp(foodHere-eat*0.8,0,1);} else { lb[i]=0; ab[i]=0; } } } }
+      [lifeA,lifeB]=[lifeB,lifeA]; [ageA,ageB]=[ageB,ageA];
+    }
+
+    // --- Render ---
+    function render(){ const data=pixels.data,la=lifeA,aa=ageA,f=foodA,W=gridW,H=gridH; let p=0; for(let i=0;i<W*H;i++){ if(la[i]){ const age=aa[i]; let r=0,g=0,b=0; if(P.palette==='biolume'){ const h=(age*11 + (i%W))*0.9 % 360; [r,g,b]=hsvToRgb(h,1,1);} else if(P.palette==='ember'){ const v=0.6+0.4*Math.tanh(age*0.05); [r,g,b]=hsvToRgb(24+(age%40),0.95,v);} else { const h=(age*9 + (i%W)*0.4 + ((i/W)|0)*0.6)%360; [r,g,b]=hsvToRgb(h,0.95,1);} data[p++]=r; data[p++]=g; data[p++]=b; data[p++]=255; } else { const fv=f[i]; let r=0,g=0,b=0; if(P.palette==='ember'){ [r,g,b]=hsvToRgb(220-120*fv,0.25+0.55*fv,0.05+0.35*fv);} else if(P.palette==='biolume'){ [r,g,b]=hsvToRgb(180+120*fv,0.8,0.08+0.45*fv);} else { [r,g,b]=hsvToRgb(240*fv,0.6,0.1+0.45*fv);} data[p++]=r; data[p++]=g; data[p++]=b; data[p++]=255; } } ctx.putImageData(pixels,0,0); }
+
+    // --- Loop ---
+    function tick(now){ const dt=(now-lastT)/1000; lastT=now; simTime+=dt; const stepTime=1/Math.max(1,P.speed); while(simTime>=stepTime){ stepLife(); simTime-=stepTime; } growFood(dt); pulseTimer+=dt; if(P.pulseHz>0){ const interval=1/P.pulseHz; while(pulseTimer>=interval){ pulseFood(); pulseTimer-=interval; } } render(); frames++; if(now-lastFpsT>500){ fps=Math.round(frames*1000/(now-lastFpsT)); frames=0; lastFpsT=now; } hud.textContent=`FPS ${fps} • ${gridW}×${gridH} • Pixel ${P.cellSize}px • Palette ${P.palette}`; if(running) requestAnimationFrame(tick); }
+    function play(){ if(!running){ running=true; ctl.btnToggle.textContent='⏸️ Pause'; requestAnimationFrame(tick);} }
+    function pause(){ running=false; ctl.btnToggle.textContent='▶️ Play'; }
+
+    // --- Interaction ---
+    let drawing=false, drawMode='life';
+    function setDrawMode(){ if(ctl.modeEraseLife.checked) drawMode='eraseLife'; else if(ctl.modeFood.checked) drawMode='food'; else if(ctl.modeEraseFood.checked) drawMode='eraseFood'; else drawMode='life'; }
+    function brush(){ return +ctl.brush.value }
+    function paintAt(clientX,clientY){ const rect=canvas.getBoundingClientRect(); const x=Math.floor((clientX-rect.left)/rect.width*gridW); const y=Math.floor((clientY-rect.top)/rect.height*gridH); const r=brush(), r2=r*r; for(let dy=-r;dy<=r;dy++){ for(let dx=-r;dx<=r;dx++){ if(dx*dx+dy*dy>r2) continue; const xi=(x+dx+gridW)%gridW, yi=(y+dy+gridH)%gridH; const i=index(xi,yi); if(drawMode==='life'){ lifeA[i]=1; ageA[i]=1+((rand()*10)|0);} else if(drawMode==='eraseLife'){ lifeA[i]=0; ageA[i]=0;} else if(drawMode==='food'){ foodA[i]=clamp(foodA[i]+0.2,0,1);} else if(drawMode==='eraseFood'){ foodA[i]=clamp(foodA[i]-0.25,0,1);} } } }
+    function attachPointerEvents(){ const start=(e)=>{ drawing=true; setDrawMode(); if(e.pointerId!=null) try{canvas.setPointerCapture(e.pointerId)}catch(_){ } paintAt(e.clientX,e.clientY); }; const move=(e)=>{ if(!drawing) return; paintAt(e.clientX,e.clientY); }; const end=(e)=>{ drawing=false; try{canvas.releasePointerCapture(e.pointerId)}catch(_){ } }; canvas.addEventListener('pointerdown',start,{passive:true}); window.addEventListener('pointermove',move,{passive:true}); window.addEventListener('pointerup',end,{passive:true}); window.addEventListener('pointercancel',end,{passive:true}); }
+
+    // --- Hotkeys (mobile keyboards if present) ---
+    window.addEventListener('keydown',(e)=>{ if(e.code==='Space'){ e.preventDefault(); running?pause():play(); } else if(e.key==='r'||e.key==='R'){ randomizeLife(); } else if(e.key==='c'||e.key==='C'){ clearLife(); } });
+
+    // --- Wiring ---
+    function wireControls(){ Object.values(ctl).forEach(el=>{ if(!el||!(el instanceof HTMLElement)) return; const type=(el.getAttribute('type')||'').toLowerCase(); if(type==='range'||type==='checkbox'||el.tagName==='SELECT'){ el.addEventListener('input',applyControlsToParams); } }); ctl.btnToggle.addEventListener('click',()=>running?pause():play()); ctl.btnStep.addEventListener('click',()=>{ if(!running){ stepLife(); render(); } }); ctl.btnRandom.addEventListener('click',()=>randomizeLife()); ctl.btnFoodSeed.addEventListener('click',seedFoodField); ctl.btnClear.addEventListener('click',clearLife); ctl.btnClearFood.addEventListener('click',clearFood); ctl.btnReset.addEventListener('click',()=>{ ctl.speed.value=24; ctl.cellSize.value=6; ctl.surviveMin.value=2; ctl.surviveMax.value=4; ctl.birthEq.value=3; ctl.foodNeed.value=4; ctl.foodBirth.value=10; ctl.foodEat.value=10; ctl.diffuse.value=20; ctl.decay.value=0; ctl.growthOn.checked=true; ctl.growthRate.value=22; ctl.pulseHz.value=0.45; ctl.pulseAmt.value=28; ctl.brush.value=12; ctl.palette.value='rainbow'; ctl.modeLife.checked=true; applyControlsToParams(); }); }
+
+    // Bottom sheet open/close
+    controlBtn.addEventListener('click',()=>{ if(!sheet.open) sheet.showModal(); });
+    closeSheet.addEventListener('click',()=>sheet.close());
+    sheet.addEventListener('click',(e)=>{ if(e.target===sheet) sheet.close(); });
+
+    // --- Init ---
+    attachPointerEvents();
+    wireControls();
+    applyControlsToParams();
+    window.addEventListener('resize',resize,{passive:true});
+    resize();
+    randomizeLife(0.26); seedFoodField(); play();
+  </script>
+</body>
+</html>
